@@ -3,6 +3,8 @@ const { timingSafeEqual } = require("node:crypto");
 
 const PORT = 3001;
 const API_KEY = process.env.OWEN_API_KEY;
+const CHAT_MODEL = process.env.OWEN_CHAT_MODEL || "qwen2.5:3b";
+const EMBEDDING_MODEL = process.env.OWEN_EMBEDDING_MODEL || "qwen3-embedding:0.6b";
 
 if (!API_KEY || API_KEY.length < 32) {
   console.error("Set OWEN_API_KEY to a secret of at least 32 characters.");
@@ -49,11 +51,11 @@ const server = http.createServer(async (req, res) => {
 
     const ollamaPayload = isEmbed
       ? {
-          model: "qwen3-embedding:0.6b",
+          model: EMBEDDING_MODEL,
           input: payload.input
         }
       : {
-          model: "qwen2.5:3b",
+          model: CHAT_MODEL,
           prompt: payload.prompt,
           stream: false
         };
