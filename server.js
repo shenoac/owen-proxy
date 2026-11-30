@@ -26,7 +26,10 @@ const server = http.createServer(async (req, res) => {
     return res.end("Unauthorized");
   }
 
-  if (req.method !== "POST" || req.url !== "/api/generate") {
+  const isGenerate = req.method === "POST" && req.url === "/api/generate";
+  const isEmbed = req.method === "POST" && req.url === "/api/embed";
+
+  if (!isGenerate && !isEmbed) {
     res.writeHead(404);
     return res.end("Not found");
   }
@@ -42,16 +45,28 @@ const server = http.createServer(async (req, res) => {
     }
 
     const payload = JSON.parse(body);
-    const response = await fetch("http://127.0.0.1:11434/api/generate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "qwen2.5:3b",
-        prompt: payload.prompt,
-        stream: false
-      }),
-      signal: AbortSignal.timeout(120_000)
-    });
+    const ollamaEndpoint = isEmbed ? "/api/embed" : "/api/generate";
+
+    const ollamaPayload = isEmbed
+      ? {
+          model: "qwen3-embedding:0.6b",
+          input: payload.input
+        }
+      : {
+          model: "qwen2.5:3b",
+          prompt: payload.prompt,
+          stream: false
+        };
+
+    const response = await fetch(
+      `http://127.0.0.1:11434${ollamaEndpoint}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(ollamaPayload),
+        signal: AbortSignal.timeout(120_000)
+      }
+    );
 
     const result = await response.text();
     res.writeHead(response.status, {
