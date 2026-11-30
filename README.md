@@ -4,16 +4,33 @@ A lightweight, authenticated HTTP proxy providing access to a locally hosted Oll
 
 ## Configuration
 
-| Setting | Value |
-|---------|-------|
-| Chat model | `qwen2.5:3b` |
-| Local proxy port | `3001` |
-| Authentication | API key |
-| Authentication header | `x-api-key` |
-| Chat endpoint | `POST /api/generate` |
-| Embedding model | `qwen3-embedding:0.6b` |
-| Embedding endpoint | `POST /api/embed` |
-| Embedding dimensions | 1024 |
+Owen selects models server-side. The client cannot change the model by including a `model` field in a request.
+
+| Environment variable | Purpose | Default |
+|----------------------|---------|---------|
+| `OWEN_API_KEY` | Required API key (at least 32 characters) | No default |
+| `OWEN_CHAT_MODEL` | Model used by `POST /api/generate` | `qwen2.5:3b` |
+| `OWEN_EMBEDDING_MODEL` | Model used by `POST /api/embed` | `qwen3-embedding:0.6b` |
+
+The proxy listens on `127.0.0.1:3001`. Both endpoints require an `x-api-key` header.
+
+To use the default models:
+
+```bash
+ollama pull qwen2.5:3b
+ollama pull qwen3-embedding:0.6b
+```
+
+To select different models, first install them with `ollama pull MODEL_NAME`, then set the environment variables **before starting Owen**:
+
+```bash
+export OWEN_CHAT_MODEL="your-installed-chat-model"
+export OWEN_EMBEDDING_MODEL="your-installed-embedding-model"
+export OWEN_API_KEY="your-existing-secret-key-at-least-32-characters"
+node server.js
+```
+
+These settings are read on startup. Restart Owen after changing them. If you leave the model variables unset, the existing Qwen defaults remain in use. See `.env.example` for a secret-free configuration template; Owen does not automatically load `.env` files.
 
 ## Authentication
 
@@ -38,56 +55,46 @@ curl -X POST https://YOUR-NGROK-DOMAIN/api/generate \
   -d '{"prompt": "What is KeelWorks?"}'
 ```
 
-The proxy forwards the request to Ollama using `qwen2.5:3b`.
+The proxy forwards the request to Ollama using the configured chat model (`qwen2.5:3b` by default).
 
 ## Embeddings
 
-Owen provides an authenticated embedding endpoint using
-`qwen3-embedding:0.6b`.
+Owen provides an authenticated embedding endpoint.
 
 | Setting | Value |
 |---------|-------|
 | Endpoint | `POST /api/embed` |
-| Model | `qwen3-embedding:0.6b` |
-| Vector dimensions | 1024 |
+| Default model | `qwen3-embedding:0.6b` |
+| Default vector dimensions | 1024 |
 | Authentication | `x-api-key` header |
 
 ### Installation
 
-Install the embedding model in Ollama:
+Install the default embedding model in Ollama:
 
+```bash
 ollama pull qwen3-embedding:0.6b
-
-Verify installation:
-
 ollama list
+```
 
 ### Generate embeddings
 
-Send a POST request to `/api/embed` with an `input` field
-containing text to embed.
+Send a POST request to `/api/embed` with an `input` field containing text to embed.
 
-Example:
-
+```bash
 curl -X POST http://127.0.0.1:3001/api/embed \
   -H "Content-Type: application/json" \
   -H "x-api-key: YOUR_API_KEY" \
   -d '{"input":"Hello KeelWorks"}'
+```
 
-The response contains an `embeddings` array with a
-1024-dimensional vector for each input.
-
-The same model must be used for both document embeddings
-and query embeddings in the RAG chatbot.
+The response contains an `embeddings` array with one vector per input. The default `qwen3-embedding:0.6b` model returns 1024-dimensional vectors; **other models may return different dimensions**.
 
 ### Integration
 
-The RAG chatbot can access this endpoint through Owen's
-existing authenticated ngrok tunnel.
+The RAG chatbot can access this endpoint through Owen's existing authenticated ngrok tunnel.
 
-The Supabase pgvector schema must support 1024 dimensions.
-This database change is managed separately in the
-RAG chatbot repository.
+**Important:** Use the same embedding model for document ingestion and query embeddings. Switching embedding models requires coordination with the RAG chatbot team and re-embedding stored documents, even when vector dimensions happen to match. A change in dimensions also requires updating the Supabase pgvector schema and related queries. These RAG/database changes are managed separately.
 
 ## Security
 
@@ -96,11 +103,11 @@ RAG chatbot repository.
 - Every request requires API-key authentication.
 - External access is provided through an ngrok tunnel.
 - Secrets are stored outside the source code.
+- Client requests cannot choose which model runs; the operator sets models via environment variables.
 
 ## Current Limitations
 
 - Only `POST /api/generate` and `POST /api/embed` are supported.
-- The chat model is fixed to `qwen2.5:3b`.
 - Streaming is disabled.
 - Request bodies are limited to 100,000 characters.
-- Generation requests time out after 120 seconds.
+- Generation and embedding requests time out after 120 seconds.
