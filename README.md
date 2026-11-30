@@ -12,7 +12,7 @@ Owen selects models server-side. The client cannot change the model by including
 | `OWEN_CHAT_MODEL` | Model used by `POST /api/generate` | `qwen2.5:3b` |
 | `OWEN_EMBEDDING_MODEL` | Model used by `POST /api/embed` | `qwen3-embedding:0.6b` |
 
-The proxy listens on `127.0.0.1:3001`. Both endpoints require an `x-api-key` header.
+The proxy listens on `127.0.0.1:3001`. Both inference endpoints require an `x-api-key` header. The health endpoint is public.
 
 To use the default models:
 
@@ -34,7 +34,7 @@ These settings are read on startup. Restart Owen after changing them. If you lea
 
 ## Authentication
 
-All requests require an API key sent in the `x-api-key` header.
+Chat and embedding requests require an API key sent in the `x-api-key` header. `GET /health` is the only unauthenticated endpoint.
 
 The key is configured using the `OWEN_API_KEY` environment variable and must contain at least 32 characters.
 
@@ -96,18 +96,37 @@ The RAG chatbot can access this endpoint through Owen's existing authenticated n
 
 **Important:** Use the same embedding model for document ingestion and query embeddings. Switching embedding models requires coordination with the RAG chatbot team and re-embedding stored documents, even when vector dimensions happen to match. A change in dimensions also requires updating the Supabase pgvector schema and related queries. These RAG/database changes are managed separately.
 
+## Health check
+
+Open http://127.0.0.1:3001/health in a browser, or append `/health` to the existing tunnel URL. No API key is required.
+
+A healthy response (HTTP 200):
+
+```json
+{
+  "status": "ok",
+  "ollama": "reachable",
+  "chat_model_available": true,
+  "embedding_model_available": true
+}
+```
+
+HTTP 503 indicates that the Ollama model list could not be retrieved or a configured model is missing. In the former case both availability flags are false because availability could not be verified. The check queries Ollama's model list with a three-second timeout and does not run inference. It is a readiness check, not a guarantee of successful generation or embedding.
+
+The response deliberately omits model names, credentials, local paths and upstream error details. Responses are not cached.
+
 ## Security
 
 - Ollama is accessed locally through the proxy.
 - The proxy listens on `127.0.0.1:3001`.
-- Every request requires API-key authentication.
+- Chat and embedding endpoints require API-key authentication; the minimal health endpoint is public.
 - External access is provided through an ngrok tunnel.
 - Secrets are stored outside the source code.
 - Client requests cannot choose which model runs; the operator sets models via environment variables.
 
 ## Current Limitations
 
-- Only `POST /api/generate` and `POST /api/embed` are supported.
+- Only `GET /health`, `POST /api/generate` and `POST /api/embed` are supported.
 - Streaming is disabled.
 - Request bodies are limited to 100,000 characters.
 - Generation and embedding requests time out after 120 seconds.
