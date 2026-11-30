@@ -11,7 +11,52 @@ if (!API_KEY || API_KEY.length < 32) {
   process.exit(1);
 }
 
+// Ollama treats an omitted tag as :latest.
+function normalizeModel(name) {
+  return name.slice(name.lastIndexOf("/") + 1).includes(":")
+    ? name
+    : name + ":latest";
+}
+
+async function healthCheck(res) {
+  const health = {
+    status: "unavailable",
+    ollama: "unreachable",
+    chat_model_available: false,
+    embedding_model_available: false
+  };
+
+  try {
+    const response = await fetch("http://127.0.0.1:11434/api/tags", {
+      signal: AbortSignal.timeout(3000)
+    });
+    if (!response.ok) throw new Error("Ollama tags unavailable");
+    const { models } = await response.json();
+    if (!Array.isArray(models)) throw new Error("Invalid model list");
+    const installed = new Set(models.map(model => model.name)
+      .filter(name => typeof name === "string").map(normalizeModel));
+    health.ollama = "reachable";
+    health.chat_model_available = installed.has(normalizeModel(CHAT_MODEL));
+    health.embedding_model_available = installed.has(normalizeModel(EMBEDDING_MODEL));
+    if (health.chat_model_available && health.embedding_model_available) {
+      health.status = "ok";
+    }
+  } catch {
+    // Do not expose upstream errors or infrastructure details.
+  }
+
+  res.writeHead(health.status === "ok" ? 200 : 503, {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store"
+  });
+  res.end(JSON.stringify(health));
+}
+
 const server = http.createServer(async (req, res) => {
+  if (req.method === "GET" && req.url === "/health") {
+    return healthCheck(res);
+  }
+
   const suppliedKey = req.headers["x-api-key"] || "";
 
   const expected = Buffer.from(API_KEY);
