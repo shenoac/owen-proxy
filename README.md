@@ -2,17 +2,24 @@
 
 A lightweight, authenticated HTTP proxy providing access to a locally hosted Ollama instance for the KeelWorks AI chatbot.
 
+See the [host migration guide](docs/host-migration.md) to set up a new host, run smoke tests, or move the production endpoint.
+
 ## Configuration
 
 Owen selects models server-side. The client cannot change the model by including a `model` field in a request.
 
 | Environment variable | Purpose | Default |
 |----------------------|---------|---------|
+| `PORT` | Proxy listen port (1–65535) | `3001` |
+| `OWEN_HOST` | Proxy bind address | `127.0.0.1` |
+| `OWEN_OLLAMA_BASE_URL` | HTTP(S) base URL used for health, generation, and embeddings | `http://127.0.0.1:11434` |
 | `OWEN_API_KEY` | Required API key (at least 32 characters) | No default |
 | `OWEN_CHAT_MODEL` | Model used by `POST /api/generate` | `qwen2.5:3b` |
 | `OWEN_EMBEDDING_MODEL` | Model used by `POST /api/embed` | `qwen3-embedding:0.6b` |
 
-The proxy listens on `127.0.0.1:3001`. Both inference endpoints require an `x-api-key` header. The health endpoint is public.
+By default, the proxy listens on `127.0.0.1:3001`. Set `PORT` and `OWEN_HOST` before startup to change the listen address. Set `OWEN_OLLAMA_BASE_URL` to the upstream base URL without credentials, a query, or a fragment. Owen appends the Ollama API paths.
+
+Both inference endpoints require an `x-api-key` header. The health endpoint is public.
 
 To use the default models:
 
@@ -117,8 +124,8 @@ The response deliberately omits model names, credentials, local paths and upstre
 
 ## Security
 
-- Ollama is accessed locally through the proxy.
-- The proxy listens on `127.0.0.1:3001`.
+- Owen accesses Ollama over loopback by default. Use a trusted network and HTTPS when connecting to a remote upstream.
+- The proxy binds to loopback by default. Keep this setting when the tunnel agent runs on the same host.
 - Chat and embedding endpoints require API-key authentication; the minimal health endpoint is public.
 - External access is provided through an ngrok tunnel.
 - Secrets are stored outside the source code.
