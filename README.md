@@ -2,6 +2,8 @@
 
 A lightweight, authenticated HTTP proxy providing access to a locally hosted Ollama instance for the KeelWorks AI chatbot.
 
+See the [host migration guide](docs/host-migration.md) to set up a new host, run smoke tests, or move the production endpoint.
+
 ## Configuration
 
 Owen selects models server-side. The client cannot change the model by including a `model` field in a request.
